@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bitva Mutovaných Příšer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            overflow: hidden;
+            font-family: 'Courier New', monospace;
+            background: #1a1a1a;
+        }
+        
+        #gameCanvas {
+            display: block;
+            margin: 0 auto;
+            background: linear-gradient(to bottom, #4a4a4a 0%, #2a2a2a 50%, #1a1a1a 100%);
+            border: 3px solid #333;
+        }
+        
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 90%;
+            max-width: 800px;
+            display: flex;
+            justify-content: space-between;
+            z-index: 10;
+        }
+        
+        .player-info {
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px;
+            border-radius: 10px;
+            color: white;
+            min-width: 200px;
+            border: 2px solid;
+        }
+        
+        .player1 {
+            border-color: #ff3333;
+        }
+        
+        .player2 {
+            border-color: #3333ff;
+        }
+        
+        .health-bar {
+            width: 150px;
+            height: 25px;
+            background: #333;
+            border-radius: 5px;
+            overflow: hidden;
+            margin-top: 5px;
+        }
+        
+        .health-fill {
+            height: 100%;
+            transition: width 0.3s;
+        }
+        
+        .player1 .health-fill {
+            background: linear-gradient(to right, #ff0000, #ff6666);
+        }
+        
+        .player2 .health-fill {
+            background: linear-gradient(to right, #0000ff, #6666ff);
+        }
+        
+        #startScreen, #gameOverScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            z-index: 20;
+        }
+        
+        #gameOverScreen {
+            display: none;
+        }
+        
+        h1 {
+            font-size: 48px;
+            color: #ff6600;
+            text-shadow: 2px 2px 4px rgba(255, 0, 0, 0.5);
+            margin-bottom: 30px;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+        
+        .instructions {
+            text-align: center;
+            margin: 20px 0;
+            font-size: 20px;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 50px;
+            margin: 30px 0;
+        }
+        
+        .control-box {
+            text-align: center;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+        }
+        
+        .key {
+            display: inline-block;
+            background: #333;
+            padding: 10px 20px;
+            border-radius: 5px;
+            font-size: 24px;
+            margin-top: 10px;
+            border: 2px solid #666;
+        }
+        
+        button {
+            font-size: 24px;
+            padding: 15px 40px;
+            background: #ff6600;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-top: 20px;
+        }
+        
+        button:hover {
+            background: #ff8833;
+            transform: scale(1.1);
+        }
+        
+        #skinSelection {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            z-index: 25;
+        }
+        
+        .skin-container {
+            display: flex;
+            gap: 100px;
+            margin: 40px 0;
+        }
+        
+        .player-selection {
+            text-align: center;
+        }
+        
+        .player-selection h2 {
+            color: #ff6600;
+            margin-bottom: 20px;
+            font-size: 32px;
+        }
+        
+        .skin-options {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+        }
+        
+        .skin-card {
+            width: 120px;
+            height: 150px;
+            border: 3px solid #444;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+            position: relative;
+            background: rgba(30, 30, 30, 0.8);
+        }
+        
+        .skin-card:hover {
+            transform: scale(1.05);
+            border-color: #ff6600;
+        }
+        
+        .skin-card.selected {
+            border-color: #00ff00;
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.5);
+        }
+        
+        .skin-preview {
+            width: 100%;
+            height: 100px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 60px;
+        }
+        
+        .skin-name {
+            padding: 5px;
+            font-size: 14px;
+            color: #ddd;
+        }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <div class="player-info player1">
+            <h3>Hráč 1</h3>
+            <div>Zdraví: <span id="health1">100</span>%</div>
+            <div class="health-bar">
+                <div class="health-fill" id="healthBar1" style="width: 100%"></div>
+            </div>
+            <div style="margin-top: 10px">Stiskni: A</div>
+        </div>
+        
+        <div class="player-info player2">
+            <h3>Hráč 2</h3>
+            <div>Zdraví: <span id="health2">100</span>%</div>
+            <div class="health-bar">
+                <div class="health-fill" id="healthBar2" style="width: 100%"></div>
+            </div>
+            <div style="margin-top: 10px">Stiskni: L</div>
+        </div>
+    </div>
+    
+    <div id="skinSelection">
+        <h1>VYBER SI PŘÍŠERU</h1>
+        <div class="skin-container">
+            <div class="player-selection">
+                <h2>Hráč 1 (klávesa A)</h2>
+                <div class="skin-options" id="player1Skins">
+                    <div class="skin-card" data-player="1" data-skin="0">
+                        <div class="skin-preview" style="color: #ff3333">👹</div>
+                        <div class="skin-name">Ohnivý démon</div>
+                    </div>
+                    <div class="skin-card" data-player="1" data-skin="1">
+                        <div class="skin-preview" style="color: #00ff00">👾</div>
+                        <div class="skin-name">Toxický mutant</div>
+                    </div>
+                    <div class="skin-card" data-player="1" data-skin="2">
+                        <div class="skin-preview" style="color: #ff00ff">🦑</div>
+                        <div class="skin-name">Chaotická chobotnice</div>
+                    </div>
+                    <div class="skin-card" data-player="1" data-skin="3">
+                        <div class="skin-preview" style="color: #ffaa00">🦀</div>
+                        <div class="skin-name">Radioaktivní krab</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="player-selection">
+                <h2>Hráč 2 (klávesa L)</h2>
+                <div class="skin-options" id="player2Skins">
+                    <div class="skin-card" data-player="2" data-skin="0">
+                        <div class="skin-preview" style="color: #3333ff">👹</div>
+                        <div class="skin-name">Ledový démon</div>
+                    </div>
+                    <div class="skin-card" data-player="2" data-skin="1">
+                        <div class="skin-preview" style="color: #00ffff">👾</div>
+                        <div class="skin-name">Kybernetický mutant</div>
+                    </div>
+                    <div class="skin-card" data-player="2" data-skin="2">
+                        <div class="skin-preview" style="color: #9900ff">🦑</div>
+                        <div class="skin-name">Temná chobotnice</div>
+                    </div>
+                    <div class="skin-card" data-player="2" data-skin="3">
+                        <div class="skin-preview" style="color: #888888">🦀</div>
+                        <div class="skin-name">Ocelový krab</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <button onclick="confirmSkinSelection()">POTVRDIT VÝBĚR</button>
+    </div>
+    
+    <div id="startScreen">
+        <h1>BITVA MUTOVANÝCH PŘÍŠER</h1>
+        <div class="instructions">
+            <p>Dvě mega-zmutované příšery se střetnou v ruinách města!</p>
+            <p>Útoč rychlým mačkáním svého tlačítka!</p>
+        </div>
+        <div class="controls">
+            <div class="control-box">
+                <div style="color: #ff3333">Hráč 1</div>
+                <div class="key">A</div>
+            </div>
+            <div class="control-box">
+                <div style="color: #3333ff">Hráč 2</div>
+                <div class="key">L</div>
+            </div>
+        </div>
+        <button onclick="showSkinSelection()">ZAČÍT BITVU</button>
+    </div>
+    
+    <div id="gameOverScreen">
+        <h1 id="winnerText">VÍTĚZ!</h1>
+        <button onclick="restartGame()">HRÁT ZNOVU</button>
+    </div>
+    
+    <canvas id="gameCanvas"></canvas>
+    
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Nastavení canvasu
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        
+        // Game state
+        let gameRunning = false;
+        let animationId = null;
+        
+        // Skiny pro příšery
+        const monsterSkins = {
+            player1: [
+                { color: '#ff3333', eyeColor: '#00ff00', name: 'Ohnivý démon', type: 'demon' },
+                { color: '#00ff00', eyeColor: '#ff00ff', name: 'Toxický mutant', type: 'mutant' },
+                { color: '#ff00ff', eyeColor: '#00ffff', name: 'Chaotická chobotnice', type: 'octopus' },
+                { color: '#ffaa00', eyeColor: '#0088ff', name: 'Radioaktivní krab', type: 'crab' }
+            ],
+            player2: [
+                { color: '#3333ff', eyeColor: '#ffff00', name: 'Ledový démon', type: 'demon' },
+                { color: '#00ffff', eyeColor: '#ff0000', name: 'Kybernetický mutant', type: 'mutant' },
+                { color: '#9900ff', eyeColor: '#00ff00', name: 'Temná chobotnice', type: 'octopus' },
+                { color: '#888888', eyeColor: '#ff8800', name: 'Ocelový krab', type: 'crab' }
+            ]
+        };
+        
+        let selectedSkins = {
+            player1: 0,
+            player2: 0
+        };
+        
+        // Příšery
+        class Monster {
+            constructor(x, y, skinData, controls) {
+                this.x = x;
+                this.y = y;
+                this.baseY = y;
+                this.width = 120;
+                this.height = 150;
+                this.color = skinData.color;
+                this.eyeColor = skinData.eyeColor;
+                this.type = skinData.type;
+                this.health = 100;
+                this.maxHealth = 100;
+                this.controls = controls;
+                this.attacking = false;
+                this.attackCooldown = 0;
+                this.animationFrame = 0;
+                this.walkCycle = 0;
+                this.speed = 1.5;
+                this.direction = 1;
+                this.hitAnimation = 0;
+                this.eyeGlow = 0;
+                this.tentacles = [];
+                this.horns = [];
+                this.claws = [];
+                this.initTentacles();
+                this.initHorns();
+                this.initClaws();
+            }
+            
+            initTentacles() {
+                const count = this.type === 'octopus' ? 8 : 4;
+                for (let i = 0; i < count; i++) {
+                    this.tentacles.push({
+                        angle: (Math.PI * 2 / count) * i + Math.random() * 0.3,
+                        length: this.type === 'octopus' ? 40 + Math.random() * 30 : 30 + Math.random() * 20,
+                        speed: 0.05 + Math.random() * 0.05,
+                        phase: Math.random() * Math.PI * 2
+                    });
+                }
+            }
+            
+            initHorns() {
+                if (this.type === 'demon') {
+                    this.horns = [
+                        { x: -15, y: -10, size: 20 },
+                        { x: 15, y: -10, size: 20 }
+                    ];
+                }
+            }
+            
+            initClaws() {
+                if (this.type === 'crab') {
+                    this.claws = [
+                        { angle: -0.5, size: 35, openness: 0 },
+                        { angle: 0.5, size: 35, openness: 0 }
+                    ];
+                }
+            }
+            
+            update(opponent) {
+                // Animace chůze
+                this.walkCycle += 0.1;
+                this.y = this.baseY + Math.sin(this.walkCycle) * 5;
+                
+                // Animace chapadel
+                this.tentacles.forEach(tentacle => {
+                    if (this.type === 'octopus') {
+                        tentacle.angle += tentacle.speed * 0.5;
+                        tentacle.length = 40 + Math.sin(this.walkCycle + tentacle.phase) * 15;
+                    } else {
+                        tentacle.angle += tentacle.speed;
+                    }
+                });
+                
+                // Animace klepet
+                if (this.type === 'crab') {
+                    this.claws.forEach(claw => {
+                        claw.openness = this.attacking ? 1 : Math.sin(this.walkCycle * 2) * 0.3 + 0.3;
+                    });
+                }
+                
+                // Animace očí
+                this.eyeGlow = Math.sin(Date.now() * 0.003) * 0.5 + 0.5;
+                
+                // Pohyb směrem k nepříteli
+                if (Math.abs(this.x - opponent.x) > this.width + 20) {
+                    if (this.x < opponent.x) {
+                        this.x += this.speed;
+                        this.direction = 1;
+                    } else {
+                        this.x -= this.speed;
+                        this.direction = -1;
+                    }
+                }
+                
+                // Cooldown útoku
+                if (this.attackCooldown > 0) {
+                    this.attackCooldown--;
+                }
+                
+                // Hit animace
+                if (this.hitAnimation > 0) {
+                    this.hitAnimation--;
+                }
+                
+                // Reset útoku
+                if (this.attacking && this.animationFrame > 10) {
+                    this.attacking = false;
+                    this.animationFrame = 0;
+                }
+                
+                if (this.attacking) {
+                    this.animationFrame++;
+                }
+            }
+            
+            attack(opponent) {
+                if (this.attackCooldown <= 0 && !this.attacking) {
+                    this.attacking = true;
+                    this.attackCooldown = 15;
+                    this.animationFrame = 0;
+                    
+                    // Poškození nepřítele pokud je blízko
+                    if (Math.abs(this.x - opponent.x) < this.width + 50) {
+                        opponent.takeDamage(8 + Math.random() * 5);
+                        
+                        // Efekt odhození
+                        if (opponent.x < this.x) {
+                            opponent.x -= 20;
+                        } else {
+                            opponent.x += 20;
+                        }
+                    }
+                }
+            }
+            
+            takeDamage(amount) {
+                this.health = Math.max(0, this.health - amount);
+                this.hitAnimation = 10;
+                
+                // Částicový efekt
+                for (let i = 0; i < 5; i++) {
+                    particles.push(new Particle(
+                        this.x + this.width/2,
+                        this.y + this.height/2,
+                        this.color
+                    ));
+                }
+            }
+            
+            draw(ctx) {
+                ctx.save();
+                
+                // Efekt při zásahu
+                if (this.hitAnimation > 0) {
+                    ctx.translate(Math.random() * 4 - 2, Math.random() * 4 - 2);
+                }
+                
+                // Stín
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+                ctx.ellipse(this.x + this.width/2, this.y + this.height + 10, 
+                           this.width/2, 15, 0, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Chapadla/nohy podle typu
+                if (this.type === 'octopus') {
+                    // Chobotnice - 8 chapadel
+                    ctx.strokeStyle = this.color;
+                    ctx.lineWidth = 10;
+                    this.tentacles.forEach((tentacle, i) => {
+                        ctx.beginPath();
+                        ctx.moveTo(this.x + this.width/2, this.y + this.height * 0.6);
+                        const endX = this.x + this.width/2 + Math.cos(tentacle.angle) * tentacle.length;
+                        const endY = this.y + this.height * 0.6 + Math.sin(tentacle.angle) * tentacle.length;
+                        ctx.quadraticCurveTo(
+                            this.x + this.width/2 + Math.cos(tentacle.angle + 0.5) * 25,
+                            this.y + this.height * 0.6 + Math.sin(tentacle.angle + 0.5) * 25,
+                            endX, endY
+                        );
+                        ctx.stroke();
+                        
+                        // Přísavky
+                        ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+                        for (let j = 0; j < 3; j++) {
+                            const t = (j + 1) / 4;
+                            const px = this.x + this.width/2 + Math.cos(tentacle.angle) * tentacle.length * t;
+                            const py = this.y + this.height * 0.6 + Math.sin(tentacle.angle) * tentacle.length * t;
+                            ctx.beginPath();
+                            ctx.arc(px, py, 3, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    });
+                } else if (this.type === 'crab') {
+                    // Krab - klepeta
+                    this.claws.forEach((claw, i) => {
+                        ctx.save();
+                        const clawX = i === 0 ? this.x - 10 : this.x + this.width + 10;
+                        const clawY = this.y + this.height/2;
+                        ctx.translate(clawX, clawY);
+                        ctx.rotate(claw.angle * (i === 0 ? 1 : -1));
+                        
+                        // Rameno klepeta
+                        ctx.fillStyle = this.color;
+                        ctx.fillRect(-5, -5, 30, 10);
+                        
+                        // Klepeto
+                        ctx.translate(25, 0);
+                        ctx.fillStyle = this.color;
+                        // Horní část klepeta
+                        ctx.save();
+                        ctx.rotate(-claw.openness * 0.5);
+                        ctx.beginPath();
+                        ctx.moveTo(0, 0);
+                        ctx.lineTo(claw.size, -8);
+                        ctx.lineTo(claw.size - 10, -15);
+                        ctx.lineTo(0, -5);
+                        ctx.fill();
+                        ctx.restore();
+                        // Dolní část klepeta
+                        ctx.save();
+                        ctx.rotate(claw.openness * 0.5);
+                        ctx.beginPath();
+                        ctx.moveTo(0, 0);
+                        ctx.lineTo(claw.size, 8);
+                        ctx.lineTo(claw.size - 10, 15);
+                        ctx.lineTo(0, 5);
+                        ctx.fill();
+                        ctx.restore();
+                        
+                        ctx.restore();
+                    });
+                    
+                    // Krabí nohy
+                    ctx.strokeStyle = this.color;
+                    ctx.lineWidth = 6;
+                    for (let i = 0; i < 3; i++) {
+                        // Levé nohy
+                        ctx.beginPath();
+                        ctx.moveTo(this.x + 20, this.y + this.height * (0.5 + i * 0.15));
+                        ctx.lineTo(this.x - 20, this.y + this.height * (0.6 + i * 0.15));
+                        ctx.lineTo(this.x - 25, this.y + this.height + 10);
+                        ctx.stroke();
+                        
+                        // Pravé nohy
+                        ctx.beginPath();
+                        ctx.moveTo(this.x + this.width - 20, this.y + this.height * (0.5 + i * 0.15));
+                        ctx.lineTo(this.x + this.width + 20, this.y + this.height * (0.6 + i * 0.15));
+                        ctx.lineTo(this.x + this.width + 25, this.y + this.height + 10);
+                        ctx.stroke();
+                    }
+                } else {
+                    // Ostatní - základní chapadla
+                    ctx.strokeStyle = this.color;
+                    ctx.lineWidth = 8;
+                    this.tentacles.forEach((tentacle, i) => {
+                        ctx.beginPath();
+                        ctx.moveTo(this.x + this.width/2, this.y + this.height * 0.7);
+                        const endX = this.x + this.width/2 + Math.cos(tentacle.angle) * tentacle.length;
+                        const endY = this.y + this.height * 0.7 + Math.sin(tentacle.angle) * tentacle.length;
+                        ctx.quadraticCurveTo(
+                            this.x + this.width/2 + Math.cos(tentacle.angle + 0.5) * 20,
+                            this.y + this.height * 0.7 + Math.sin(tentacle.angle + 0.5) * 20,
+                            endX, endY
+                        );
+                        ctx.stroke();
+                    });
+                }
+                
+                // Tělo příšery podle typu
+                ctx.fillStyle = this.color;
+                
+                if (this.type === 'octopus') {
+                    // Chobotnice - kulatější hlava
+                    ctx.beginPath();
+                    ctx.arc(this.x + this.width/2, this.y + this.height/2, this.width/2, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (this.type === 'crab') {
+                    // Krab - širší, plošší tělo
+                    ctx.beginPath();
+                    ctx.moveTo(this.x, this.y + this.height * 0.3);
+                    ctx.lineTo(this.x + this.width, this.y + this.height * 0.3);
+                    ctx.lineTo(this.x + this.width + 10, this.y + this.height * 0.7);
+                    ctx.lineTo(this.x - 10, this.y + this.height * 0.7);
+                    ctx.closePath();
+                    ctx.fill();
+                } else if (this.type === 'mutant') {
+                    // Mutant - nepravidelné tělo
+                    ctx.beginPath();
+                    ctx.moveTo(this.x + this.width/2, this.y);
+                    ctx.quadraticCurveTo(this.x + this.width + 20, this.y + this.height/3, 
+                                        this.x + this.width - 10, this.y + this.height);
+                    ctx.lineTo(this.x + 10, this.y + this.height);
+                    ctx.quadraticCurveTo(this.x - 20, this.y + this.height/3, 
+                                        this.x + this.width/2, this.y);
+                    ctx.fill();
+                    
+                    // Extra hrbol
+                    ctx.beginPath();
+                    ctx.arc(this.x + this.width * 0.7, this.y + this.height * 0.4, 20, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    // Démon - základní tvar s rohy
+                    ctx.beginPath();
+                    ctx.moveTo(this.x + this.width/2, this.y);
+                    ctx.quadraticCurveTo(this.x + this.width, this.y + this.height/3, 
+                                        this.x + this.width, this.y + this.height);
+                    ctx.lineTo(this.x, this.y + this.height);
+                    ctx.quadraticCurveTo(this.x, this.y + this.height/3, 
+                                        this.x + this.width/2, this.y);
+                    ctx.fill();
+                }
+                
+                // Rohy pro démony
+                if (this.type === 'demon') {
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+                    this.horns.forEach(horn => {
+                        ctx.save();
+                        ctx.translate(this.x + this.width/2 + horn.x, this.y + horn.y);
+                        ctx.beginPath();
+                        ctx.moveTo(0, horn.size);
+                        ctx.lineTo(-5, 0);
+                        ctx.lineTo(0, -horn.size);
+                        ctx.lineTo(5, 0);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.restore();
+                    });
+                }
+                
+                // Oči
+                const eyeSize = 15 + this.eyeGlow * 5;
+                ctx.fillStyle = this.attacking ? '#ffff00' : this.eyeColor;
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = ctx.fillStyle;
+                
+                // Levé oko
+                ctx.beginPath();
+                ctx.arc(this.x + this.width/3, this.y + this.height/3, eyeSize, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Pravé oko
+                ctx.beginPath();
+                ctx.arc(this.x + this.width*2/3, this.y + this.height/3, eyeSize, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.shadowBlur = 0;
+                
+                // Zuby
+                if (this.attacking) {
+                    ctx.fillStyle = 'white';
+                    const teethY = this.y + this.height/2;
+                    for (let i = 0; i < 6; i++) {
+                        ctx.beginPath();
+                        ctx.moveTo(this.x + 20 + i * 15, teethY);
+                        ctx.lineTo(this.x + 25 + i * 15, teethY + 15);
+                        ctx.lineTo(this.x + 30 + i * 15, teethY);
+                        ctx.fill();
+                    }
+                }
+                
+                // Špiny a skvrny podle typu
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+                if (this.type === 'mutant') {
+                    // Mutant - více skvrn
+                    for (let i = 0; i < 6; i++) {
+                        ctx.beginPath();
+                        ctx.arc(
+                            this.x + 20 + Math.random() * (this.width - 40),
+                            this.y + 30 + Math.random() * (this.height - 60),
+                            Math.random() * 10 + 3,
+                            0, Math.PI * 2
+                        );
+                        ctx.fill();
+                    }
+                } else if (this.type === 'crab') {
+                    // Krab - vzor krunýře
+                    ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(this.x + this.width/2, this.y + this.height * 0.35);
+                    ctx.lineTo(this.x + this.width/2, this.y + this.height * 0.65);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.moveTo(this.x + this.width * 0.3, this.y + this.height * 0.5);
+                    ctx.lineTo(this.x + this.width * 0.7, this.y + this.height * 0.5);
+                    ctx.stroke();
+                } else {
+                    // Základní skvrny
+                    ctx.beginPath();
+                    ctx.arc(this.x + 30, this.y + 60, 8, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.arc(this.x + 70, this.y + 80, 12, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.arc(this.x + 50, this.y + 100, 6, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                
+                ctx.restore();
+            }
+        }
+        
+        // Částice pro efekty
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.vx = (Math.random() - 0.5) * 10;
+                this.vy = (Math.random() - 0.5) * 10;
+                this.color = color;
+                this.life = 30;
+                this.size = Math.random() * 8 + 2;
+            }
+            
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vy += 0.5;
+                this.life--;
+                this.size *= 0.95;
+            }
+            
+            draw(ctx) {
+                ctx.fillStyle = this.color;
+                ctx.globalAlpha = this.life / 30;
+                ctx.fillRect(this.x, this.y, this.size, this.size);
+                ctx.globalAlpha = 1;
+            }
+        }
+        
+        // Pozadí - zničené město
+        class Background {
+            constructor() {
+                this.buildings = [];
+                this.debris = [];
+                this.generateBuildings();
+                this.generateDebris();
+            }
+            
+            generateBuildings() {
+                for (let i = 0; i < 8; i++) {
+                    this.buildings.push({
+                        x: i * 150 + Math.random() * 50,
+                        width: 80 + Math.random() * 40,
+                        height: 200 + Math.random() * 150,
+                        damage: Math.random(),
+                        windows: []
+                    });
+                    
+                    // Generování oken
+                    const building = this.buildings[this.buildings.length - 1];
+                    for (let row = 0; row < 8; row++) {
+                        for (let col = 0; col < 3; col++) {
+                            if (Math.random() > 0.3) {
+                                building.windows.push({
+                                    x: col * 20 + 10,
+                                    y: row * 30 + 20,
+                                    broken: Math.random() > 0.5
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            
+            generateDebris() {
+                for (let i = 0; i < 30; i++) {
+                    this.debris.push({
+                        x: Math.random() * canvas.width,
+                        y: canvas.height - 100 + Math.random() * 80,
+                        size: Math.random() * 20 + 5,
+                        rotation: Math.random() * Math.PI * 2
+                    });
+                }
+            }
+            
+            draw(ctx) {
+                // Budovy
+                this.buildings.forEach(building => {
+                    const y = canvas.height - building.height - 50;
+                    
+                    // Hlavní struktura
+                    ctx.fillStyle = '#2a2a2a';
+                    ctx.fillRect(building.x, y, building.width, building.height);
+                    
+                    // Poškození
+                    if (building.damage > 0.5) {
+                        ctx.fillStyle = '#1a1a1a';
+                        ctx.beginPath();
+                        ctx.moveTo(building.x + building.width * 0.3, y);
+                        ctx.lineTo(building.x + building.width * 0.7, y + 50);
+                        ctx.lineTo(building.x + building.width, y + 30);
+                        ctx.lineTo(building.x + building.width, y);
+                        ctx.fill();
+                    }
+                    
+                    // Okna
+                    building.windows.forEach(window => {
+                        if (window.broken) {
+                            ctx.fillStyle = '#111';
+                        } else {
+                            ctx.fillStyle = '#444';
+                        }
+                        ctx.fillRect(
+                            building.x + window.x,
+                            y + window.y,
+                            15, 20
+                        );
+                    });
+                });
+                
+                // Suť a trosky
+                ctx.fillStyle = '#3a3a3a';
+                this.debris.forEach(d => {
+                    ctx.save();
+                    ctx.translate(d.x, d.y);
+                    ctx.rotate(d.rotation);
+                    ctx.fillRect(-d.size/2, -d.size/2, d.size, d.size);
+                    ctx.restore();
+                });
+                
+                // Země
+                ctx.fillStyle = '#2a2a2a';
+                ctx.fillRect(0, canvas.height - 50, canvas.width, 50);
+                
+                // Praskliny
+                ctx.strokeStyle = '#1a1a1a';
+                ctx.lineWidth = 2;
+                for (let i = 0; i < 5; i++) {
+                    ctx.beginPath();
+                    ctx.moveTo(i * 200 + Math.random() * 100, canvas.height - 50);
+                    ctx.lineTo(i * 200 + Math.random() * 100 + 50, canvas.height - 30);
+                    ctx.lineTo(i * 200 + Math.random() * 100 + 100, canvas.height - 40);
+                    ctx.stroke();
+                }
+            }
+        }
+        
+        // Inicializace
+        let player1, player2;
+        let particles = [];
+        let background;
+        
+        function init() {
+            const skin1 = monsterSkins.player1[selectedSkins.player1];
+            const skin2 = monsterSkins.player2[selectedSkins.player2];
+            
+            player1 = new Monster(100, canvas.height - 250, skin1, 'a');
+            player2 = new Monster(canvas.width - 220, canvas.height - 250, skin2, 'l');
+            player2.direction = -1;
+            particles = [];
+            background = new Background();
+        }
+        
+        // Ovládání
+        const keys = {};
+        
+        window.addEventListener('keydown', (e) => {
+            keys[e.key.toLowerCase()] = true;
+            
+            if (gameRunning) {
+                if (e.key.toLowerCase() === 'a') {
+                    player1.attack(player2);
+                }
+                if (e.key.toLowerCase() === 'l') {
+                    player2.attack(player1);
+                }
+            }
+        });
+        
+        window.addEventListener('keyup', (e) => {
+            keys[e.key.toLowerCase()] = false;
+        });
+        
+        // UI update
+        function updateUI() {
+            document.getElementById('health1').textContent = Math.round(player1.health);
+            document.getElementById('health2').textContent = Math.round(player2.health);
+            document.getElementById('healthBar1').style.width = player1.health + '%';
+            document.getElementById('healthBar2').style.width = player2.health + '%';
+        }
+        
+        // Game loop
+        function gameLoop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Pozadí
+            background.draw(ctx);
+            
+            // Update příšer
+            player1.update(player2);
+            player2.update(player1);
+            
+            // Update částic
+            particles = particles.filter(p => p.life > 0);
+            particles.forEach(p => {
+                p.update();
+                p.draw(ctx);
+            });
+            
+            // Vykreslení příšer
+            player1.draw(ctx);
+            player2.draw(ctx);
+            
+            // Update UI
+            updateUI();
+            
+            // Kontrola konce hry
+            if (player1.health <= 0 || player2.health <= 0) {
+                endGame();
+                return;
+            }
+            
+            if (gameRunning) {
+                animationId = requestAnimationFrame(gameLoop);
+            }
+        }
+        
+        function showSkinSelection() {
+            document.getElementById('startScreen').style.display = 'none';
+            document.getElementById('skinSelection').style.display = 'flex';
+            
+            // Nastavení event listenerů pro výběr skinů
+            document.querySelectorAll('.skin-card').forEach(card => {
+                card.addEventListener('click', selectSkin);
+            });
+            
+            // Výchozí výběr
+            document.querySelector('[data-player="1"][data-skin="0"]').classList.add('selected');
+            document.querySelector('[data-player="2"][data-skin="0"]').classList.add('selected');
+        }
+        
+        function selectSkin(e) {
+            const card = e.currentTarget;
+            const player = card.dataset.player;
+            const skin = parseInt(card.dataset.skin);
+            
+            // Odstranění předchozího výběru
+            document.querySelectorAll(`[data-player="${player}"]`).forEach(c => {
+                c.classList.remove('selected');
+            });
+            
+            // Přidání nového výběru
+            card.classList.add('selected');
+            
+            // Uložení výběru
+            if (player === '1') {
+                selectedSkins.player1 = skin;
+            } else {
+                selectedSkins.player2 = skin;
+            }
+        }
+        
+        function confirmSkinSelection() {
+            document.getElementById('skinSelection').style.display = 'none';
+            startGame();
+        }
+        
+        function startGame() {
+            init();
+            gameRunning = true;
+            gameLoop();
+        }
+        
+        function endGame() {
+            gameRunning = false;
+            const winner = player1.health > 0 ? 'Hráč 1' : 'Hráč 2';
+            document.getElementById('winnerText').textContent = winner + ' VYHRÁL!';
+            document.getElementById('gameOverScreen').style.display = 'flex';
+        }
+        
+        function restartGame() {
+            document.getElementById('gameOverScreen').style.display = 'none';
+            // Znovu zobrazit výběr skinů
+            document.getElementById('skinSelection').style.display = 'flex';
+        }
+        
+        // Resize canvas
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            if (!gameRunning) {
+                init();
+            }
+        });
+        
+        // Počáteční setup
+        init();
+    </script>
+</body>
+</html>
