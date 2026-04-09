@@ -235,7 +235,7 @@
             <div class="health-bar">
                 <div class="health-fill" id="healthBar1" style="width: 100%"></div>
             </div>
-            <div style="margin-top: 10px">Stiskni: A</div>
+            <div style="margin-top: 10px">Útok: A | Skok: W</div>
         </div>
         
         <div class="player-info player2">
@@ -244,7 +244,7 @@
             <div class="health-bar">
                 <div class="health-fill" id="healthBar2" style="width: 100%"></div>
             </div>
-            <div style="margin-top: 10px">Stiskni: L</div>
+            <div style="margin-top: 10px">Útok: L | Skok: O</div>
         </div>
     </div>
     
@@ -252,7 +252,7 @@
         <h1>VYBER SI PŘÍŠERU</h1>
         <div class="skin-container">
             <div class="player-selection">
-                <h2>Hráč 1 (klávesa A)</h2>
+                <h2>Hráč 1 (útok: A, skok: W)</h2>
                 <div class="skin-options" id="player1Skins">
                     <div class="skin-card" data-player="1" data-skin="0">
                         <div class="skin-preview" style="color: #ff3333">👹</div>
@@ -274,7 +274,7 @@
             </div>
             
             <div class="player-selection">
-                <h2>Hráč 2 (klávesa L)</h2>
+                <h2>Hráč 2 (útok: L, skok: O)</h2>
                 <div class="skin-options" id="player2Skins">
                     <div class="skin-card" data-player="2" data-skin="0">
                         <div class="skin-preview" style="color: #3333ff">👹</div>
@@ -307,11 +307,13 @@
         <div class="controls">
             <div class="control-box">
                 <div style="color: #ff3333">Hráč 1</div>
-                <div class="key">A</div>
+                <div class="key">A - Útok</div>
+                <div class="key">W - Skok</div>
             </div>
             <div class="control-box">
                 <div style="color: #3333ff">Hráč 2</div>
-                <div class="key">L</div>
+                <div class="key">L - Útok</div>
+                <div class="key">O - Skok</div>
             </div>
         </div>
         <button onclick="showSkinSelection()">ZAČÍT BITVU</button>
@@ -382,6 +384,13 @@
                 this.tentacles = [];
                 this.horns = [];
                 this.claws = [];
+                // Skok
+                this.jumping = false;
+                this.jumpVelocity = 0;
+                this.jumpPower = -20;
+                this.gravity = 1.2;
+                this.onGround = true;
+                this.jumpCooldown = 0;
                 this.initTentacles();
                 this.initHorns();
                 this.initClaws();
@@ -418,9 +427,34 @@
             }
             
             update(opponent) {
-                // Animace chůze
-                this.walkCycle += 0.1;
-                this.y = this.baseY + Math.sin(this.walkCycle) * 5;
+                // Animace chůze (pouze když není ve vzduchu)
+                if (this.onGround) {
+                    this.walkCycle += 0.1;
+                }
+                
+                // Gravitace a skok
+                if (this.jumping || !this.onGround) {
+                    this.jumpVelocity += this.gravity;
+                    this.y += this.jumpVelocity;
+                    
+                    // Kontrola dopadnutí na zem
+                    if (this.y >= this.baseY) {
+                        this.y = this.baseY;
+                        this.jumpVelocity = 0;
+                        this.jumping = false;
+                        this.onGround = true;
+                    } else {
+                        this.onGround = false;
+                    }
+                } else if (this.onGround) {
+                    // Jemná animace chůze pouze na zemi
+                    this.y = this.baseY + Math.sin(this.walkCycle) * 5;
+                }
+                
+                // Jump cooldown
+                if (this.jumpCooldown > 0) {
+                    this.jumpCooldown--;
+                }
                 
                 // Animace chapadel
                 this.tentacles.forEach(tentacle => {
@@ -480,17 +514,36 @@
                     this.attackCooldown = 15;
                     this.animationFrame = 0;
                     
-                    // Poškození nepřítele pokud je blízko
+                    // Poškození nepřítele pokud je blízko a není ve vzduchu (vyskočený)
                     if (Math.abs(this.x - opponent.x) < this.width + 50) {
-                        opponent.takeDamage(8 + Math.random() * 5);
+                        // Nepřítel se může vyhnout skokem
+                        const dodgeHeight = 100; // Výška potřebná pro úspěšné uhnutí
+                        const heightDiff = this.baseY - opponent.y;
                         
-                        // Efekt odhození
-                        if (opponent.x < this.x) {
-                            opponent.x -= 20;
+                        if (heightDiff < dodgeHeight) {
+                            // Zásah - nepřítel se nevyhnul
+                            opponent.takeDamage(8 + Math.random() * 5);
+                            
+                            // Efekt odhození
+                            if (opponent.x < this.x) {
+                                opponent.x -= 20;
+                            } else {
+                                opponent.x += 20;
+                            }
                         } else {
-                            opponent.x += 20;
+                            // Nepřítel se vyhnul skokem!
+                            // Můžeme přidat vizuální efekt
                         }
                     }
+                }
+            }
+            
+            jump() {
+                if (this.onGround && this.jumpCooldown <= 0) {
+                    this.jumping = true;
+                    this.onGround = false;
+                    this.jumpVelocity = this.jumpPower;
+                    this.jumpCooldown = 10;
                 }
             }
             
@@ -920,11 +973,20 @@
             keys[e.key.toLowerCase()] = true;
             
             if (gameRunning) {
+                // Hráč 1 ovládání
                 if (e.key.toLowerCase() === 'a') {
                     player1.attack(player2);
                 }
+                if (e.key.toLowerCase() === 'w') {
+                    player1.jump();
+                }
+                
+                // Hráč 2 ovládání
                 if (e.key.toLowerCase() === 'l') {
                     player2.attack(player1);
+                }
+                if (e.key.toLowerCase() === 'o') {
+                    player2.jump();
                 }
             }
         });
